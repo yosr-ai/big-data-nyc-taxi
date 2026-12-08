@@ -1,4 +1,4 @@
-# 🚕 P04 — NYC Taxi Urban Mobility Monitoring (Lambda Architecture + Docker)
+# 🚕 Big Data NY Taxi — Urban Mobility Monitoring (Lambda Architecture + Docker)
 
 > **Module:** Big Data — Master 1 AI & Data Science (ISIMa, University of Monastir)  
 > **Dataset Scope:** NYC Taxi & Limousine Commission (TLC) Yellow Trips — **Jan–Feb 2025** (Batch Reference) & **March 2025** (Simulated Real-Time Replay)
@@ -70,7 +70,7 @@ Defined in [docker-compose.yml](docker-compose.yml):
 ## 📁 Project Structure
 
 ```text
-p04-lambda-nyc-taxi/
+big-data-ny-taxi/
 ├── docker/                     # Dockerfiles for Hadoop & Python environments
 ├── data-prep/
 │   ├── download_tlc.py         # Official NYC TLC Parquet downloader + SHA-256 manifest
