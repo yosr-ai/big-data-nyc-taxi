@@ -1,0 +1,19 @@
+# Données volumineuses TLC brutes et intermédiaires (ne pas committer selon licence & NF08)
+data/raw/*.parquet
+data/prepared/*.csv
+data/prepared/**/*.csv
+data/prepared/*.json
+data/serving/*.db
+data/serving/*.db-journal
+data/serving/*.db-wal
+data/serving/*.db-shm
+data/serving/*.csv
+data/serving/mr1_*/
+logs/
+*.jar
+mapreduce-java/target/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.DS_Store

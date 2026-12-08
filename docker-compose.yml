@@ -1,0 +1,207 @@
+services:
+  # ============================================================================
+  # COUCHE BATCH : Hadoop HDFS + YARN (Single-node conteneurisé)
+  # ============================================================================
+  namenode:
+    build:
+      context: ./docker/hadoop-base
+    container_name: p04-namenode
+    hostname: namenode
+    command: ["namenode"]
+    ports:
+      - "127.0.0.1:9870:9870"   # HDFS Web UI (lié uniquement à localhost - NF08)
+    volumes:
+      - hdfs_namenode:/hadoop/dfs/name
+      - ./:/workspace
+    networks:
+      - p04-net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z namenode 9000 || nc -z localhost 9000"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  datanode:
+    build:
+      context: ./docker/hadoop-base
+    container_name: p04-datanode
+    hostname: datanode
+    command: ["datanode"]
+    depends_on:
+      namenode:
+        condition: service_healthy
+    volumes:
+      - hdfs_datanode:/hadoop/dfs/data
+      - ./:/workspace
+    networks:
+      - p04-net
+
+  resourcemanager:
+    build:
+      context: ./docker/hadoop-base
+    container_name: p04-resourcemanager
+    hostname: resourcemanager
+    command: ["resourcemanager"]
+    depends_on:
+      namenode:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:8088"   # YARN ResourceManager UI (localhost uniquement - NF08)
+    volumes:
+      - ./:/workspace
+    networks:
+      - p04-net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z resourcemanager 8032 || nc -z localhost 8032"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  nodemanager:
+    build:
+      context: ./docker/hadoop-base
+    container_name: p04-nodemanager
+    hostname: nodemanager
+    command: ["nodemanager"]
+    depends_on:
+      resourcemanager:
+        condition: service_healthy
+    volumes:
+      - ./:/workspace
+    networks:
+      - p04-net
+
+  hadoop-client:
+    build:
+      context: ./docker/hadoop-base
+    container_name: p04-hadoop-client
+    hostname: hadoop-client
+    command: ["client"]
+    depends_on:
+      namenode:
+        condition: service_healthy
+      resourcemanager:
+        condition: service_healthy
+    volumes:
+      - ./:/workspace
+      - maven_repo:/root/.m2
+    networks:
+      - p04-net
+
+  # ============================================================================
+  # COUCHE RAPIDE : Apache Kafka (KRaft mode sans Zookeeper)
+  # ============================================================================
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: p04-kafka
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - p04-net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # ============================================================================
+  # BRANCHE RAPIDE + COUCHE DE SERVICE + DASHBOARD
+  # ============================================================================
+  stream-consumer:
+    build:
+      context: ./docker/python-app
+    container_name: p04-stream-consumer
+    hostname: stream-consumer
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-nyc-taxi-trips}
+      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-p04-speed-consumer-v1}
+      ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES:-15}
+      ALERT_K: ${ALERT_K:-2.0}
+      ALERT_S_MIN: ${ALERT_S_MIN:-5.0}
+      MIN_PROFILE_DAYS: ${MIN_PROFILE_DAYS:-3}
+      RUN_ID: ${RUN_ID:-run_2025_v1}
+      PROFILE_CSV_PATH: ${PROFILE_CSV_PATH:-/workspace/data/serving/historical_profiles_run_2025_v1.csv}
+      SERVING_DB_PATH: ${SERVING_DB_PATH:-/workspace/data/serving/p04_serving.db}
+      ALERTS_CSV_PATH: ${ALERTS_CSV_PATH:-/workspace/data/serving/alerts.csv}
+    command: ["python", "/workspace/speed-layer/stream_consumer.py"]
+    volumes:
+      - ./:/workspace
+    networks:
+      - p04-net
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./docker/python-app
+    container_name: p04-dashboard
+    hostname: dashboard
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      SERVING_DB_PATH: ${SERVING_DB_PATH:-/workspace/data/serving/p04_serving.db}
+      PROFILE_CSV_PATH: ${PROFILE_CSV_PATH:-/workspace/data/serving/historical_profiles_run_2025_v1.csv}
+      ZONES_CSV_PATH: ${ZONES_CSV_PATH:-/workspace/data/raw/taxi_zone_lookup.csv}
+      RUN_ID: ${RUN_ID:-run_2025_v1}
+      ALERT_K: ${ALERT_K:-2.0}
+      ALERT_S_MIN: ${ALERT_S_MIN:-5.0}
+    command: ["streamlit", "run", "/workspace/dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    volumes:
+      - ./:/workspace
+    networks:
+      - p04-net
+    restart: unless-stopped
+
+  python-tools:
+    build:
+      context: ./docker/python-app
+    container_name: p04-python-tools
+    hostname: python-tools
+    profiles: ["tools"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-nyc-taxi-trips}
+      REPLAY_SPEED_FACTOR: ${REPLAY_SPEED_FACTOR:-3600}
+      REPLAY_SESSION_ID: ${REPLAY_SESSION_ID:-session_mars_01}
+      SERVING_DB_PATH: ${SERVING_DB_PATH:-/workspace/data/serving/p04_serving.db}
+      PROFILE_CSV_PATH: ${PROFILE_CSV_PATH:-/workspace/data/serving/historical_profiles_run_2025_v1.csv}
+      ALERTS_CSV_PATH: ${ALERTS_CSV_PATH:-/workspace/data/serving/alerts.csv}
+      ZONES_CSV_PATH: ${ZONES_CSV_PATH:-/workspace/data/raw/taxi_zone_lookup.csv}
+      ALERT_K: ${ALERT_K:-2.0}
+      ALERT_S_MIN: ${ALERT_S_MIN:-5.0}
+      MIN_PROFILE_DAYS: ${MIN_PROFILE_DAYS:-3}
+      RUN_ID: ${RUN_ID:-run_2025_v1}
+    volumes:
+      - ./:/workspace
+    networks:
+      - p04-net
+
+networks:
+  p04-net:
+    driver: bridge
+
+volumes:
+  hdfs_namenode:
+  hdfs_datanode:
+  kafka_data:
+  maven_repo:

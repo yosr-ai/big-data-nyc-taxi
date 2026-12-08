@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P04 — Surveillance des Flux de Mobilité Urbaine (NYC Taxi)</title>
+  <style>
+    :root {
+      --navy: #0f172a;
+      --blue: #2563eb;
+      --gold: #f59e0b;
+      --teal: #0d9488;
+      --red: #dc2626;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #0b1120;
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      min-height: 0;
+    }
+    .slide {
+      display: none;
+      width: min(1280px, 100%);
+      aspect-ratio: 16 / 9;
+      max-height: 100%;
+      background: var(--bg);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      flex-direction: column;
+      position: relative;
+    }
+    .slide.active { display: flex; }
+
+    .slide.dark {
+      background: var(--navy);
+      color: #fff;
+      padding: 56px 72px;
+      border-left: 16px solid var(--gold);
+      justify-content: center;
+    }
+    .tag {
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.6px;
+      margin-bottom: 18px;
+    }
+    .cover-title {
+      font-size: clamp(28px, 3.5vw, 46px);
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 20px;
+    }
+    .cover-sub {
+      font-size: clamp(16px, 1.6vw, 21px);
+      color: #cbd5e1;
+      margin-bottom: 36px;
+      max-width: 90%;
+      line-height: 1.45;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 10px; }
+    .badge {
+      background: #1e293b;
+      border: 1.5px solid var(--blue);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .header {
+      background: var(--navy);
+      color: #fff;
+      padding: 16px 36px;
+      border-bottom: 4px solid var(--gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header h2 { font-size: 24px; font-weight: 700; }
+    .header p { font-size: 13.5px; color: #cbd5e1; margin-top: 3px; }
+    .page-num { color: var(--gold); font-weight: 800; font-size: 16px; }
+
+    .content {
+      flex: 1;
+      padding: 26px 38px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow: auto;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; flex: 1; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; flex: 1; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; flex: 1; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 6px solid var(--blue);
+      border-radius: 8px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card.gold { border-left-color: var(--gold); }
+    .card.teal { border-left-color: var(--teal); }
+    .card.red { border-left-color: var(--red); }
+    .card.navy { border-left-color: var(--navy); }
+    .card h3 { font-size: 17px; color: var(--navy); }
+    .card ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 14.5px;
+      line-height: 1.45;
+    }
+
+    .formula-box {
+      background: var(--navy);
+      color: var(--gold);
+      border: 2px solid var(--gold);
+      border-radius: 8px;
+      padding: 18px 24px;
+      text-align: center;
+      font-size: 21px;
+      font-weight: 700;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      font-size: 14px;
+    }
+    th {
+      background: var(--navy);
+      color: var(--gold);
+      text-align: left;
+      padding: 11px 14px;
+    }
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    tr:nth-child(even) td { background: #f1f5f9; }
+    td:first-child { font-weight: 700; color: var(--blue); white-space: nowrap; }
+
+    .controls {
+      background: #111827;
+      color: #e2e8f0;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      border-top: 1px solid #1f2937;
+    }
+    .btn-group { display: flex; gap: 8px; align-items: center; }
+    button {
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #334155;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button:hover { background: var(--blue); border-color: var(--blue); }
+    .notes-panel {
+      display: none;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 12px 24px;
+      font-size: 14px;
+      line-height: 1.45;
+      border-top: 2px solid var(--gold);
+    }
+    .notes-panel.open { display: block; }
+    .notes-label { color: var(--gold); font-weight: 700; margin-right: 8px; }
+
+    @media print {
+      body { background: #fff; height: auto; overflow: visible; }
+      .controls, .notes-panel { display: none !important; }
+      .stage { display: block; padding: 0; }
+      .slide {
+        display: flex !important;
+        width: 100%;
+        height: 100vh;
+        box-shadow: none;
+        border-radius: 0;
+        page-break-after: always;
+      }
+      @page { size: landscape; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="stage">
+  <!-- SLIDE 1 -->
+  <section class="slide dark active" data-notes="Bonjour Madame. Aujourd'hui je vous présente notre projet P04 : une plateforme Big Data dédiée à la surveillance des flux de mobilité urbaine à New York, basée sur une Architecture Lambda complète et conteneurisée sous Docker.">
+    <div class="tag">PROJET P04 — MODULE BIG DATA | MASTÈRE 1 IA &amp; DATA SCIENCE (ISIMa, MONASTIR)</div>
+    <h1 class="cover-title">Analyse et Surveillance des Flux<br/>de Mobilité Urbaine (NYC Taxi)</h1>
+    <p class="cover-sub">Une Architecture Lambda complète pour détecter les hausses anormales de demande urbaine en croisant mémoire historique et flux temps réel simulé.</p>
+    <div class="badges">
+      <span class="badge">Données NYC Taxi TLC 2025</span>
+      <span class="badge">Hadoop HDFS &amp; MapReduce</span>
+      <span class="badge">Apache Kafka (Streaming)</span>
+      <span class="badge">Alertes Statistiques Explicables</span>
+      <span class="badge">Tableau de Bord Interactif</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2 -->
+  <section class="slide" data-notes="Le problème que nous résolvons est concret : dans une grande ville comme New York, comment savoir si un pic de demande de taxis est normal pour l'heure et le jour, ou s'il s'agit d'une hausse inhabituelle ? Pour cela, on compare le présent à une référence historique propre.">
+    <div class="header">
+      <div><h2>1. Contexte &amp; Problématique</h2><p>De quoi s'agit-il et quel problème cherche-t-on à résoudre ?</p></div>
+      <div class="page-num">2 / 10</div>
+    </div>
+    <div class="content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>L'Objectif du Projet</h3>
+          <ul>
+            <li>Surveiller la demande de taxis à New York heure par heure et dans chacun des <strong>263 quartiers (zones)</strong>.</li>
+            <li>Détecter automatiquement les situations de <strong>hausse inhabituelle de demande</strong>.</li>
+            <li>Justifier chaque alerte par des chiffres clairs et compréhensibles pour un décideur.</li>
+          </ul>
+        </div>
+        <div class="card gold">
+          <h3>Pourquoi c'est un défi Big Data ?</h3>
+          <ul>
+            <li><strong>Volume massif :</strong> plusieurs millions de trajets mensuels officiels (NYC TLC).</li>
+            <li><strong>Variation selon l'heure et le jour :</strong> un lundi à 8h ne ressemble pas à un dimanche à 3h du matin.</li>
+            <li><strong>Rigueur scientifique :</strong> éviter les fausses alertes, les biais temporels et les doublons.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card teal">
+        <h3>L'Idée Directrice</h3>
+        <ul>
+          <li>Utiliser <strong>Janvier et Février 2025</strong> comme <em>mémoire historique</em> (ce qui est normal pour chaque zone, jour et heure), puis observer <strong>Mars 2025</strong> en flux continu pour repérer immédiatement tout comportement anormal.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3 -->
+  <section class="slide" data-notes="Voici le principe de l'Architecture Lambda que nous avons mise en place. Elle combine deux chemins : la couche Batch en haut, qui construit la référence historique sur Hadoop, et la couche Rapide en bas, qui traite les trajets de Mars au fil de l'eau avec Kafka. Les deux se rejoignent dans le tableau de bord.">
+    <div class="header">
+      <div><h2>2. Qu'est-ce que l'Architecture Lambda ?</h2><p>Une architecture hybride combinant traitement massif (Batch) et flux continu (Streaming)</p></div>
+      <div class="page-num">3 / 10</div>
+    </div>
+    <div class="content">
+      <div class="grid-4">
+        <div class="card">
+          <h3>1. Préparation</h3>
+          <ul>
+            <li>Collecte des données officielles de taxis NYC (Jan–Mars 2025).</li>
+            <li>Nettoyage des anomalies et séparation stricte des périodes.</li>
+            <li>Création d'un calendrier de référence fiable.</li>
+          </ul>
+        </div>
+        <div class="card navy">
+          <h3>2. Couche Batch</h3>
+          <ul>
+            <li>Stockage distribué sur <strong>Hadoop HDFS</strong>.</li>
+            <li>Calcul massif sur <strong>Janvier–Février</strong> via MapReduce.</li>
+            <li>Production d'un profil historique figé par zone, jour et heure.</li>
+          </ul>
+        </div>
+        <div class="card gold">
+          <h3>3. Couche Rapide</h3>
+          <ul>
+            <li>Rejeu chronologique de <strong>Mars 2025</strong> via <strong>Apache Kafka</strong>.</li>
+            <li>Regroupement des trajets par fenêtres d'une heure.</li>
+            <li>Comparaison instantanée avec le profil historique.</li>
+          </ul>
+        </div>
+        <div class="card teal">
+          <h3>4. Service &amp; Décision</h3>
+          <ul>
+            <li>Stockage consolidé des résultats et alertes.</li>
+            <li>Visualisation interactive en direct sur tableau de bord.</li>
+            <li>Transparence complète sur chaque alerte générée.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card red">
+        <h3>Déploiement Conteneurisé &amp; Sécurisé (Docker)</h3>
+        <ul>
+          <li>L'ensemble de la plateforme (Hadoop, Kafka, traitement et tableau de bord) fonctionne dans des conteneurs Docker isolés, garantissant une exécution reproductible sur n'importe quelle machine.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4 -->
+  <section class="slide" data-notes="Avant de faire le moindre calcul, nous accordons une grande attention à la qualité des données. On sépare strictement Janvier-Février et Mars pour éviter toute triche temporelle, on élimine les doublons et on gère le changement d'heure de New York.">
+    <div class="header">
+      <div><h2>3. Données &amp; Garanties Scientifiques</h2><p>Des données réelles nettoyées avec rigueur pour éviter tout biais</p></div>
+      <div class="page-num">4 / 10</div>
+    </div>
+    <div class="content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Jeu de Données NYC Taxi (TLC 2025)</h3>
+          <ul>
+            <li>Trajets réels des taxis jaunes de New York sur 3 mois : <strong>Janvier, Février et Mars 2025</strong>.</li>
+            <li>Informations clés exploitées : heure de prise en charge, heure de dépose, zone de départ, zone d'arrivée et distance parcourue.</li>
+            <li>Enrichissement géographique par arrondissement (<em>Borough</em> : Manhattan, Queens, Brooklyn, Bronx, Staten Island).</li>
+          </ul>
+        </div>
+        <div class="card teal">
+          <h3>Règles de Qualité Appliquées</h3>
+          <ul>
+            <li><strong>Zéro fuite temporelle :</strong> les trajets de Mars ne peuvent jamais influencer le modèle historique de Janvier–Février.</li>
+            <li><strong>Suppression du bruit :</strong> rejet des dates invalides, des doublons exacts et des zones inconnues.</li>
+            <li><strong>Heure d'été (New York) :</strong> prise en compte du passage à l'heure d'été le 9 mars 2025 (créneau 02h–03h inexistant).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5 -->
+  <section class="slide" data-notes="Dans la couche Batch, Hadoop réalise le travail en deux grandes étapes. D'abord, il compte les trajets heure par heure. Ensuite, il calcule la moyenne et la variabilité normale pour chaque quartier, en faisant bien la différence entre zéro taxi et une journée sans données.">
+    <div class="header">
+      <div><h2>4. Couche Batch : Apprendre la Normale (Hadoop)</h2><p>Deux étapes de calcul distribué sur Janvier–Février 2025</p></div>
+      <div class="page-num">5 / 10</div>
+    </div>
+    <div class="content">
+      <div class="grid-2">
+        <div class="card navy">
+          <h3>Étape 1 — Agrégation Horaire</h3>
+          <ul>
+            <li>Regroupe tous les trajets valides par <strong>zone, date et heure</strong>.</li>
+            <li>Calcule le volume de demandes ainsi que la durée et la distance moyennes.</li>
+            <li>Vérifie qu'aucune donnée future (Mars) n'a été injectée par erreur.</li>
+            <li>Protège les résultats précédents grâce à un identifiant de version unique par exécution.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Étape 2 — Profil Historique de Référence</h3>
+          <ul>
+            <li>Calcule pour chaque triplet <strong>(zone, jour de la semaine, heure)</strong> la <strong>moyenne</strong> et l'<strong>écart-type</strong> habituels.</li>
+            <li><strong>Distinction essentielle :</strong> grâce à un calendrier de couverture, une heure à 0 taxi est bien comptabilisée dans la moyenne, alors qu'un jour non collecté est exclu.</li>
+            <li>Signale explicitement les zones ayant moins de 3 jours d'historique comme référence insuffisante.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6 -->
+  <section class="slide" data-notes="Dans la couche Rapide, on simule l'arrivée en temps réel des taxis du mois de Mars grâce à Kafka. Le système regroupe les courses par heure selon l'heure réelle du trajet, tolère un retard de 15 minutes, et garantit qu'un redémarrage ne faussera jamais les compteurs.">
+    <div class="header">
+      <div><h2>5. Couche Rapide : Surveillance en Flux Continu (Kafka)</h2><p>Rejeu chronologique de Mars 2025 et gestion fiable des événements</p></div>
+      <div class="page-num">6 / 10</div>
+    </div>
+    <div class="content">
+      <div class="grid-2">
+        <div class="card gold">
+          <h3>Simulation Temps Réel Contrôlée</h3>
+          <ul>
+            <li>Les trajets de <strong>Mars 2025</strong> sont rejoués dans leur ordre chronologique exact via un bus d'événements Kafka.</li>
+            <li>La vitesse de rejeu est accélérée (ex. 1 heure écoulée en 1 seconde) pour observer un mois entier en démonstration.</li>
+            <li>Chaque trajet reçoit une signature unique permettant de le tracer de bout en bout.</li>
+          </ul>
+        </div>
+        <div class="card teal">
+          <h3>Fiabilité en Environnement Streaming</h3>
+          <ul>
+            <li><strong>Temps événementiel :</strong> les fenêtres d'1 heure sont basées sur l'heure du trajet, pas sur l'horloge du serveur.</li>
+            <li><strong>Gestion des retards (Watermark) :</strong> tolérance de 15 minutes ; tout événement arrivant après fermeture de sa fenêtre est écarté et journalisé.</li>
+            <li><strong>Tolérance aux pannes :</strong> en cas d'arrêt et de redémarrage, aucun trajet n'est compté deux fois.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7 -->
+  <section class="slide" data-notes="Pour déclencher une alerte, nous avons choisi une règle mathématique simple, transparente et compréhensible : on compare la demande observée à la moyenne historique plus une marge de tolérance. Nous précisons aussi clairement que cela mesure la demande de taxis, et non les embouteillages.">
+    <div class="header">
+      <div><h2>6. Détection d'Anomalies Explicable</h2><p>Une règle statistique transparente plutôt qu'une boîte noire</p></div>
+      <div class="page-num">7 / 10</div>
+    </div>
+    <div class="content">
+      <div class="formula-box">
+        Seuil d'alerte = Moyenne historique + 2 &times; max(Écart-type historique, 5)
+      </div>
+      <div class="grid-3">
+        <div class="card teal">
+          <h3>Statut : Normal</h3>
+          <ul>
+            <li>La demande observée reste inférieure ou égale au seuil attendu.</li>
+            <li>L'activité du quartier correspond à ses habitudes historiques.</li>
+          </ul>
+        </div>
+        <div class="card red">
+          <h3>Statut : Hausse Observée</h3>
+          <ul>
+            <li>La demande dépasse nettement le seuil statistique.</li>
+            <li>L'alerte affiche la valeur observée, la moyenne attendue, l'écart et le score de gravité.</li>
+            <li><strong>Nuance clé :</strong> mesure une hausse de demande client, pas la congestion routière.</li>
+          </ul>
+        </div>
+        <div class="card gold">
+          <h3>Statut : Référence Insuffisante</h3>
+          <ul>
+            <li>La zone n'a pas assez de recul historique (moins de 3 jours comparables).</li>
+            <li>Le système s'abstient de calculer un faux score afin de ne pas induire l'utilisateur en erreur.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8 -->
+  <section class="slide" data-notes="Pendant la démonstration sur le tableau de bord, nous allons montrer 4 éléments clés : les indicateurs globaux, un pic de demande détecté à Midtown, une zone sans historique gérée proprement, et la trace des événements arrivés trop tard.">
+    <div class="header">
+      <div><h2>7. Présentation du Tableau de Bord Interactif</h2><p>Un outil de pilotage clair pour explorer les flux et justifier chaque alerte</p></div>
+      <div class="page-num">8 / 10</div>
+    </div>
+    <div class="content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Structure du Tableau de Bord</h3>
+          <ul>
+            <li><strong>Rappel méthodologique :</strong> indique clairement le mode « Temps réel simulé » et la version de référence utilisée.</li>
+            <li><strong>Indicateurs clés (KPIs) :</strong> volume d'événements dédupliqués, fenêtres analysées, nombre d'alertes et latence moyenne.</li>
+            <li><strong>Filtres dynamiques :</strong> exploration par arrondissement (Borough), par zone précise et par statut d'alerte.</li>
+          </ul>
+        </div>
+        <div class="card teal">
+          <h3>Scénario de Démonstration Live</h3>
+          <ul>
+            <li><strong>Graphique comparatif :</strong> barres de demande observée (bleu = normal, rouge = alerte, orange = insuffisant) face à la courbe moyenne et au seuil en pointillés.</li>
+            <li><strong>Comparaison globale :</strong> vue synthétique des volumes observés contre attendus par arrondissement.</li>
+            <li><strong>Traçabilité complète :</strong> tableau explicatif des alertes et journal dédié aux événements tardifs rejetés.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 9 -->
+  <section class="slide" data-notes="Nous avons validé le sérieux du système avec 10 tests de contrôle couvrant toute la chaîne : exactitude des calculs, détection d'erreurs, gestion des zéros, anti-fuite temporelle, gestion du retard et passage à l'échelle.">
+    <div class="header">
+      <div><h2>8. Validation Rigoureuse du Système</h2><p>10 scénarios de contrôle vérifiés de bout en bout</p></div>
+      <div class="page-num">9 / 10</div>
+    </div>
+    <div class="content">
+      <table>
+        <thead>
+          <tr><th>Contrôle</th><th>Ce qui est vérifié</th><th>Résultat attendu</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>T01 – T02</td><td>Calcul des agrégations horaires &amp; filtrage des anomalies</td><td>Totaux exacts ; trajets corrompus rejetés ou neutralisés</td></tr>
+          <tr><td>T03 – T04</td><td>Heures creuses à zéro vs journées non collectées</td><td>Les vrais zéros comptent ; les jours manquants sont exclus</td></tr>
+          <tr><td>T05</td><td>Protection contre la fuite temporelle</td><td>Blocage immédiat si Mars apparaît dans les données Batch</td></tr>
+          <tr><td>T06 &amp; Heure d'été</td><td>Événements en retard &amp; créneau inexistant du 9 mars</td><td>Rejet propre hors délai de 15 min et filtrage DST New York</td></tr>
+          <tr><td>T07 – T08</td><td>Détection de pic &amp; absence d'historique</td><td>Alerte justifiée sur pic ; « Référence insuffisante » sans faux score</td></tr>
+          <tr><td>T09</td><td>Passage à l'échelle (petit, moyen, grand volume)</td><td>Mesure des temps d'exécution et du volume traité par palier</td></tr>
+          <tr><td>T10</td><td>Arrêt brutal puis redémarrage du flux</td><td>Reprise exacte sans aucun double comptage des trajets</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SLIDE 10 -->
+  <section class="slide dark" data-notes="Pour aller plus loin, nous avons aussi comparé notre règle statistique à un algorithme de Machine Learning (Isolation Forest). En conclusion, ce projet démontre une architecture Big Data complète, fiable et transparente. Je suis prêt pour la démonstration en direct.">
+    <div class="tag">BILAN, OUVERTURE &amp; DÉMONSTRATION</div>
+    <h1 class="cover-title" style="font-size: 38px;">Conclusion &amp; Perspectives</h1>
+    <ul style="list-style: none; display: flex; flex-direction: column; gap: 15px; font-size: 18px; color: #e2e8f0; margin: 14px 0 32px; line-height: 1.45;">
+      <li>&#10004;&nbsp;&nbsp;<strong>Architecture Lambda complète :</strong> synergie maîtrisée entre calcul historique (Hadoop) et flux continu (Kafka).</li>
+      <li>&#10004;&nbsp;&nbsp;<strong>Rigueur scientifique :</strong> aucune fuite de données, gestion fine du calendrier, du retard et des pannes.</li>
+      <li>&#10004;&nbsp;&nbsp;<strong>Ouverture Machine Learning :</strong> comparaison complémentaire avec un modèle non supervisé (Isolation Forest).</li>
+      <li>&#10004;&nbsp;&nbsp;<strong>Perspectives :</strong> intégration de données météo, calendrier des événements publics et déploiement multi-nœuds.</li>
+    </ul>
+    <div style="color: var(--gold); font-size: 22px; font-weight: 700;">Merci pour votre attention — Place à la démonstration &amp; aux questions !</div>
+  </section>
+</div>
+
+<div class="notes-panel" id="notesPanel">
+  <span class="notes-label">Notes orales :</span>
+  <span id="notesText"></span>
+</div>
+
+<div class="controls">
+  <div class="btn-group">
+    <button onclick="prevSlide()">&#9664; Précédent</button>
+    <button onclick="nextSlide()">Suivant &#9654;</button>
+    <button onclick="toggleNotes()">Notes (N)</button>
+    <button onclick="toggleFull()">Plein écran (F)</button>
+    <button onclick="window.print()">Exporter PDF</button>
+  </div>
+  <div>Navigation : flèches &larr; / &rarr; &nbsp;|&nbsp; Slide <span id="counter">1 / 10</span></div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const notesPanel = document.getElementById('notesPanel');
+  const notesText = document.getElementById('notesText');
+  let idx = 0;
+
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    counter.textContent = `${idx + 1} / ${slides.length}`;
+    notesText.textContent = slides[idx].dataset.notes || '';
+  }
+  function nextSlide() { if (idx < slides.length - 1) { idx++; render(); } }
+  function prevSlide() { if (idx > 0) { idx--; render(); } }
+  function toggleNotes() { notesPanel.classList.toggle('open'); }
+  function toggleFull() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ') nextSlide();
+    else if (e.key === 'ArrowLeft') prevSlide();
+    else if (e.key.toLowerCase() === 'n') toggleNotes();
+    else if (e.key.toLowerCase() === 'f') toggleFull();
+  });
+  render();
+</script>
+</body>
+</html>
